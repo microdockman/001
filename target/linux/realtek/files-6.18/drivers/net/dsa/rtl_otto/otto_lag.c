@@ -8,6 +8,8 @@
 #include <linux/string.h>
 #include <net/dsa.h>
 
+#include "otto_fdb.h"
+#include "otto_l3.h"
 #include "otto_lag.h"
 #include "otto_dsa.h"
 #include "otto_stp.h"
@@ -214,12 +216,12 @@ static void otto_lag_mc_primary_move(struct otto_dsa_priv *priv, int old, int ne
 	unsigned int i;
 
 	for_each_set_bit(i, priv->mc_group_bm, MC_PMASK_FRONT_PORTS_IDX) {
-		u64 pmask = priv->r->read_mcast_pmask(i);
+		u64 pmask = priv->r->l2_read_mcast_pmask(i);
 
 		if (!(pmask & BIT_ULL(old)))
 			continue;
 
-		priv->r->write_mcast_pmask(i, (pmask & ~BIT_ULL(old)) | BIT_ULL(new));
+		priv->r->l2_write_mcast_pmask(i, (pmask & ~BIT_ULL(old)) | BIT_ULL(new));
 	}
 }
 
@@ -423,6 +425,7 @@ int otto_lag_port_join(struct dsa_switch *ds, int port, struct dsa_lag lag,
 		priv->lag_non_primary |= BIT_ULL(port);
 
 	priv->lagmembers |= BIT_ULL(port);
+	otto_fdb_port_nexthops_unpin(priv, port);
 	pr_debug("lag_members = %llX\n", priv->lagmembers);
 
 out:
@@ -458,6 +461,7 @@ int otto_lag_port_leave(struct dsa_switch *ds, int port, struct dsa_lag lag)
 
 	priv->lagmembers &= ~BIT_ULL(port);
 	priv->lag_non_primary &= ~BIT_ULL(port);
+	otto_l3_port_changed(priv, port);
 	pr_debug("lag_members = %llX\n", priv->lagmembers);
 
 	if (priv->lag_primary[group] == port) {
